@@ -1,3 +1,5 @@
+import { Dropdown } from "./Dropdown";
+import { useI18n } from "./LanguageProvider";
 import { displayAuthor } from "./authors";
 import { useState } from "react";
 import { Cover } from "./BookCover";
@@ -9,9 +11,9 @@ import {
   type BookSort,
 } from "./books";
 const views = {
-  table: "Tabla",
-  cards: "Portadas",
-  compact: "Compacta",
+  table: "Table",
+  cards: "Covers",
+  compact: "Compact",
 } as const;
 type View = keyof typeof views;
 export function BookList({
@@ -29,6 +31,7 @@ export function BookList({
   onOpen: (book: Book) => void;
   onAdd: () => void;
 }) {
+  const { t } = useI18n();
   const [view, setView] = useState<View>(() => {
     try {
       const saved = localStorage.getItem("antibiblioteca.list-view");
@@ -50,13 +53,13 @@ export function BookList({
     }
   }
   return (
-    <section className="book-list-section" aria-label="Lista de libros">
+    <section className="book-list-section" aria-label={t("Book list")}>
       <div className="list-heading">
-        <h1>Lista</h1>
+        <h1>{t("List")}</h1>
         <div
           className="view-switch"
           role="group"
-          aria-label="Vista de los libros"
+          aria-label={t("Book view")}
         >
           {Object.entries(views).map(([key, label]) => (
             <button
@@ -65,95 +68,81 @@ export function BookList({
               aria-pressed={view === key}
               onClick={() => chooseView(key as View)}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
       </div>
       <div className="list-tools">
-        <label className="list-search">
-          Buscar
-          <input
+        <label className="list-search">{t("Search")} <input
             type="search"
-            placeholder="Título, autor o editorial"
+            placeholder={t("Title, author or publisher")}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <label>
-          Estado
-          <select
+        <label>{t("Reading status")} <Dropdown aria-label={t("Reading status")}
             value={status}
             onChange={(e) => setStatus(e.target.value as Status | "all")}
           >
-            <option value="all">Todos</option>
+            <option value="all">{t("All")}</option>
             {Object.entries(labels).map(([key, label]) => (
               <option key={key} value={key}>
-                {label}
+                {t(label)}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </label>
-        <label>
-          Ordenar por
-          <select
+        <label>{t("Sort by")} <Dropdown aria-label={t("Sort by")}
             value={sort}
             onChange={(e) => setSort(e.target.value as BookSort)}
           >
-            <option value="recent">Últimos añadidos</option>
-            <option value="title">Título</option>
-            <option value="author">Apellido del autor (A–Z)</option>
-            <option value="pages">Número de páginas</option>
-          </select>
+            <option value="recent">{t("Recently added")}</option>
+            <option value="title">{t("Title")}</option>
+            <option value="author">{t("Author surname (A–Z)")}</option>
+            <option value="pages">{t("Page count")}</option>
+          </Dropdown>
         </label>
       </div>
-      <p className="list-count" role="status">
-        {loading
-          ? "Cargando libros…"
-          : `${selected.length} de ${books.length} libros`}
-      </p>
+      {!loading && <p className="list-count" role="status">
+        {t("{count} of {total} books", { count: selected.length, total: books.length })}
+      </p>}
       {error && (
         <p className="error" role="alert">
-          {error} <button onClick={onRetry}>Volver a cargar</button>
+          {t(error)} <button onClick={onRetry}>{t("Reload")}</button>
         </p>
       )}
       {!loading && !books.length ? (
         <div className="authors-empty">
-          <p>Aún no tienes libros en tu biblioteca.</p>
-          <button className="primary" onClick={onAdd}>
-            Añadir un libro
-          </button>
+          <p>{t("Your library is empty.")}</p>
+          <button className="primary" onClick={onAdd}>{t("Add a book")} </button>
         </div>
       ) : !loading && !selected.length ? (
         <div className="authors-empty">
-          <p>No hay libros que coincidan con estos filtros.</p>
+          <p>{t("No books match these filters.")}</p>
           <button
             className="add-button"
             onClick={() => {
               setQuery("");
               setStatus("all");
             }}
-          >
-            Limpiar filtros
-          </button>
+          >{t("Clear filters")} </button>
         </div>
       ) : view === "table" ? (
         <div
           className="table-scroll"
           role="region"
-          aria-label="Tabla de libros"
+          aria-label={t("Book table")}
           tabIndex={0}
         >
           <table className="books-table">
             <thead>
               <tr>
-                <th scope="col">Libro</th>
-                <th scope="col">Autor</th>
-                <th scope="col">Editorial</th>
-                <th scope="col">Estado</th>
-                <th scope="col" className="numeric">
-                  Páginas
-                </th>
+                <th scope="col">{t("Book")}</th>
+                <th scope="col">{t("Author")}</th>
+                <th scope="col">{t("Publisher")}</th>
+                <th scope="col">{t("Reading status")}</th>
+                <th scope="col" className="numeric">{t("Pages")} </th>
               </tr>
             </thead>
             <tbody>
@@ -169,7 +158,7 @@ export function BookList({
                   <td>{book.publisher || "—"}</td>
                   <td>
                     <span className="book-status">
-                      {labels[book.status ?? "pending"]}
+                      {t(labels[book.status ?? "pending"])}
                     </span>
                   </td>
                   <td className="numeric">{book.number_of_pages ?? "—"}</td>
@@ -185,7 +174,7 @@ export function BookList({
               className="list-cover-card"
               key={book.id}
               onClick={() => onOpen(book)}
-              aria-label={`Abrir ${book.title}`}
+              aria-label={t("Open {title}", { title: book.title })}
             >
               <div className="list-cover-stage">
                 <Cover book={book} />
@@ -193,7 +182,7 @@ export function BookList({
               <h2>{book.title}</h2>
               <p>{displayAuthor(book)}</p>
               <span className="book-status">
-                {labels[book.status ?? "pending"]}
+                {t(labels[book.status ?? "pending"])}
               </span>
             </button>
           ))}
@@ -211,10 +200,10 @@ export function BookList({
                   {book.publisher || "—"}
                 </span>
                 <span className="book-status">
-                  {labels[book.status ?? "pending"]}
+                  {t(labels[book.status ?? "pending"])}
                 </span>
                 <span className="compact-pages">
-                  {book.number_of_pages ? `${book.number_of_pages} págs.` : "—"}
+                  {book.number_of_pages ? t("{count} pp.", { count: book.number_of_pages }) : "—"}
                 </span>
                 <span aria-hidden="true">↗</span>
               </button>

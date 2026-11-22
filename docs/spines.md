@@ -33,3 +33,16 @@ migran conservando sus datos.
 
 La anchura conserva la fórmula basada en páginas. Las alturas son ilustrativas
 por familia; aún no se usan las dimensiones físicas del ejemplar.
+
+## Autor y título
+
+Todos los grosores muestran autor y título en sentido longitudinal, con el autor
+antes del título y el sello al pie. El autor muestra el nombre completo habitual,
+igual que en la ficha y la etiqueta accesible, sin abreviarlo a iniciales. Se usan
+los nombres visibles de los perfiles cuando existen, conservando la identidad
+del catálogo.
+
+El autor usa Georgia frente a los títulos de palo seco; en Anagrama crema,
+Acantilado y los Penguin, con títulos serif, usa Arial. El cuerpo del autor se
+ajusta al espacio disponible. Es una composición editorial aproximada, no una
+transcripción tipográfica verificada de cada edición.

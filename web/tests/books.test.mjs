@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { selectBooks } from "../src/books.ts";
+import { selectBooks, splitLibrary, findExistingBook, catalogLink } from "../src/books.ts";
 const books = [
   {
     id: 1,
@@ -79,4 +79,26 @@ test("author sorting uses surname, handles compounds and title tie-breaks", () =
     [2, 4, 1, 5, 3],
   );
   assert.equal(selectBooks(input, "Viktor Frankl", "all", "author").length, 2);
+});
+
+test("wishlist is separate from owned pending books and preserves legacy ownership", () => {
+  const input = [
+    { id: 1, ownership: "owned", status: "pending" },
+    { id: 2, ownership: "wishlist", status: "pending" },
+    { id: 3, status: "read" },
+  ];
+  const { owned, wishlist } = splitLibrary(input);
+  assert.deepEqual(owned.map((book) => book.id), [1, 3]);
+  assert.deepEqual(wishlist.map((book) => book.id), [2]);
+  assert.equal(input.length, 3);
+  assert.deepEqual(splitLibrary([]), { owned: [], wishlist: [] });
+});
+
+test("cross-provider editions match by ISBN and link to their actual catalog", () => {
+  const owned = { id: 1, source_id: "OL123M", isbn: "9780141182803" };
+  const candidate = { source_id: "GB:volume_1", isbn: "9780141182803" };
+  assert.equal(findExistingBook([owned], candidate), owned);
+  assert.equal(findExistingBook([owned], { source_id: "GB:other" }), undefined);
+  assert.deepEqual(catalogLink(candidate), { label: "Google Books", url: "https://books.google.com/books?id=volume_1" });
+  assert.deepEqual(catalogLink(owned), { label: "Open Library", url: "https://openlibrary.org/books/OL123M" });
 });

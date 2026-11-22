@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")"
+
+if [ ! -x web/node_modules/.bin/vite ] ||
+   [ web/package-lock.json -nt web/node_modules/.package-lock.json ]; then
+    npm ci --prefix web
+fi
+
+npm run --prefix web build
+exec uv run main.py

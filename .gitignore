@@ -1,4 +1,4 @@
-# Entorno virtual y Python
+# Python and virtual environment
 .venv/
 __pycache__/
 *.py[cod]
@@ -6,24 +6,24 @@ __pycache__/
 build/
 dist/
 
-# Cachés y cobertura
+# Caches and coverage
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
 .coverage
 htmlcov/
 
-# Variables locales y secretos
+# Local environment and secrets
 .env
 .env.*
 !.env.example
 
-# Sistema y editor
+# Operating system and editor
 .DS_Store
 .idea/
 .vscode/
 
-# Biblioteca personal y frontend
+# Personal library and frontend
 /data/
 node_modules/
 *.tsbuildinfo

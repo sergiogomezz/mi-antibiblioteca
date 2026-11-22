@@ -1,8 +1,17 @@
+export type Portrait = {
+  photo_url: string;
+  source_url: string;
+  source_label?: string;
+  credit?: string;
+  object_position?: string;
+};
+
 export type AuthorProfile = {
   key: string;
   catalog_name: string;
   display_name: string;
   sort_name: string | null;
+  portrait?: Portrait;
 };
 export type AuthoredBook = {
   author: string;
@@ -24,6 +33,7 @@ export function groupAuthors<T extends AuthoredBook>(books: T[]) {
       name: string;
       lookupName: string;
       sortName: string;
+      portrait?: Portrait;
       books: T[];
     }
   >();
@@ -48,6 +58,7 @@ export function groupAuthors<T extends AuthoredBook>(books: T[]) {
           name,
           lookupName: raw,
           sortName: profile?.sort_name || surnameSortName(name),
+          portrait: profile?.portrait,
           books: [],
         });
       groups.get(key)!.books.push(book);

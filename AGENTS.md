@@ -22,3 +22,10 @@ Cuando cambien decisiones, comportamiento, arquitectura o flujos de trabajo,
 actualiza la propia skill y el contexto relevante antes de terminar la tarea.
 Mantén el README coherente con los comandos y capacidades reales. La copia
 versionada de la skill es la fuente; evita instalaciones personales divergentes.
+
+## Idioma del código
+
+Escribe todo el código, identificadores, comentarios y nombres de pruebas en inglés.
+La conversación y el contexto del proyecto se mantienen en español. La interfaz
+es bilingüe (español e inglés); mantén sus traducciones juntas y conserva los
+títulos y metadatos de los libros en su idioma original.

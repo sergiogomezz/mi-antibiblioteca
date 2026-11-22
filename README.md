@@ -11,11 +11,10 @@ Necesitas [uv](https://docs.astral.sh/uv/), Python 3.12 o superior y Node.js 22.
 Desde la raíz del repositorio:
 
 ```sh
-uv sync
-npm ci --prefix web
-npm run --prefix web build
-uv run main.py
+./start
 ```
+
+El comando instala las dependencias cuando hace falta y compila el frontend.
 
 Abre **http://127.0.0.1:8000**. Para detener la app, pulsa Ctrl+C.
 El servidor escucha únicamente en tu ordenador. Esta versión no incluye login
@@ -23,8 +22,19 @@ ni está preparada para exponerse directamente a Internet.
 
 ## Qué puedes hacer
 
-- Buscar en Open Library y añadir resultados con portada y autor.
+- Usar la interfaz en español o inglés. El selector muestra la bandera del idioma
+  elegido y abre las opciones al pulsarlo. La elección se conserva en el navegador
+  y no cambia los títulos ni el idioma de los libros.
+- Usar desplegables propios en todos los filtros y fichas, con navegación por
+  teclado, marca de selección y cierre con Escape o al pulsar fuera. Las sugerencias
+  de editorial permiten también escribir un nombre libre.
+- Buscar en Open Library y añadir la edición elegida con portada, autor,
+  editorial, ISBN y páginas disponibles.
 - Marcar un libro como pendiente, leyendo o leído y filtrar la biblioteca.
+- Guardar en **Lista de deseos** libros que quieres leer y aún no tienes, desde
+  el mismo buscador. Tienen ficha y enlace a Amazon; quedan fuera de la estantería.
+  Al conseguirlos, pulsa **Ya lo tengo** para pasarlos a tu biblioteca sin perder
+  datos ni duplicarlos. También puedes cambiar la colección desde la ficha.
 - Quitar libros; la misma edición no se añade dos veces.
 - Conservar la biblioteca al cerrar y volver a abrir la aplicación.
 - Consultar Lista con vistas de tabla, portadas o lista compacta; buscar por
@@ -32,20 +42,95 @@ ni está preparada para exponerse directamente a Internet.
 - Ordenar por apellido del autor por defecto. En la ficha del autor, «Nombre y
   ordenación» permite corregir su nombre habitual y la clave de apellido, conservando
   la identificación original del catálogo.
+- Ver los nombres de autor con las mayúsculas ajustadas. Por ejemplo, Santiago
+  BILIKIS se muestra como Santiago Bilikis, también en los libros ya guardados.
 - Explorar Autores: una tarjeta por autor y una pestaña Libros con los ejemplares
   que tienes guardados; desde ella puedes abrir y editar sus fichas.
-- Ver retratos de Open Library cuando se identifica al autor vinculado al libro.
-  Si no hay una foto disponible, se muestran sus iniciales.
+- Ver retratos de Open Library y, cuando falten, de Wikipedia/Wikimedia o páginas
+  verificadas de autores, editoriales y festivales, con la fuente en la ficha del autor.
+  La app guarda una copia local por autor para usarla al volver a abrir la biblioteca.
+  Si no hay una foto fiable, se muestran sus iniciales y se reintenta al consultar
+  el retrato pasados quince minutos.
+- Ver título y autor en los lomos, con tipografías distintas y el nombre
+  completo del autor. Pulsar el título de la ficha para editarlo en la cabecera;
+  «Guardar cambios» guarda juntos título, páginas, estado, colección, estilo, ISBN y enlace de Amazon.
+  Cerrar sin guardar descarta las modificaciones.
+- Al añadir un libro o guardar el título, se corrige la inicial y se normalizan
+  los títulos escritos enteramente en mayúsculas, conservando las siglas
+  reconocidas y los números romanos habituales. Las mayúsculas interiores se
+  conservan cuando el título ya combina mayúsculas y minúsculas.
 - Ver lomos cuyo grosor depende de las páginas de la edición. Se recuperan al
   añadir el libro y puedes corregirlas desde su ficha. Si no hay dato disponible,
   el grosor es provisional. Es una aproximación visual, no una medida del papel.
+- Abrir Amazon desde cada ficha, buscando siempre por título, autor e idioma.
+  Puedes guardar el enlace de la edición correcta en «Editar ISBN y enlace».
+- Recuperar datos de la edición desde Open Library. Completa las páginas vacías
+  sin sustituir correcciones manuales; guarda con el botón general de la ficha.
 
-Los resultados proceden del catálogo de Open Library y pueden tener datos
-incompletos. Se buscan ediciones en español por defecto; puedes elegir inglés
-y filtrar por editorial. Solo aparecen ediciones con el idioma confirmado.
-Se guarda la portada de esa edición, que puede diferir de tu ejemplar físico.
-El año es el de primera publicación de la obra.
+Open Library es el catálogo que utiliza la app, con ediciones en español por
+defecto, opción de inglés y filtro de editorial. La búsqueda muestra una edición
+por obra en el idioma elegido y, cuando consta, su año de edición. «Datos de la
+edición» muestra el ISBN y enlaza al catálogo para consultar otras ediciones.
+Buscar por ISBN exige que el identificador coincida con la edición devuelta.
+Las ediciones con el mismo ISBN no se duplican entre catálogos.
 Buscar y cargar portadas requiere Internet; consultar los datos ya guardados no.
+
+## Usar la biblioteca desde un agente mediante MCP
+
+Tras ejecutar `uv sync`, añade un servidor local **stdio** en tu cliente MCP.
+Usa la ruta de `uv` que devuelve `command -v uv` y la ruta absoluta del repositorio.
+Ejemplo para clientes con configuración `mcpServers`:
+
+```json
+{
+  "mcpServers": {
+    "mi-antibiblioteca": {
+      "command": "/ruta/a/uv",
+      "args": ["--directory", "/ruta/a/mi-antibiblioteca", "run", "-m", "antibiblioteca.mcp_server"]
+    }
+  }
+}
+```
+
+El cliente inicia el proceso local y usa el mismo SQLite que la web, aunque la
+web esté cerrada. Si configuraste `ANTIBIBLIOTECA_DB` en la web, configura esa
+misma ruta absoluta en el entorno del servidor MCP. Recarga la web para ver
+los cambios hechos desde un agente.
+
+- `list_books` busca entre los libros guardados, con filtros de colección
+  y estado de lectura.
+- `search_catalog` busca en Open Library y devuelve los datos de cada edición
+  sugerida.
+- `add_book` recibe una edición de la búsqueda y la guarda en biblioteca
+  (`owned`) o deseos (`wishlist`).
+- `update_book` modifica solo los campos enviados. Usa el ID numérico del libro
+  guardado para cambiar el estado, moverlo de colección o corregir sus datos.
+
+## Google Books (conservado, oculto en la app)
+
+La integración se mantiene para futuras pruebas, pero no aparece en la interfaz
+ni se usa en las búsquedas o consultas de metadatos normales. Los endpoints
+`/api/search` y `/api/books/{id}/metadata` aceptan `provider=google_books`
+explícitamente. Los libros Google ya guardados conservan sus datos y portadas.
+
+Para configurar Google Books si se retoma:
+
+1. En [Google Cloud](https://console.cloud.google.com/), crea o elige un proyecto
+   y activa [Books API](https://console.cloud.google.com/apis/library/books.googleapis.com).
+2. En [Credenciales](https://console.cloud.google.com/apis/credentials), crea una
+   clave de API para Books API.
+3. Copia `.env.example` a `.env` si aún no existe y escribe allí
+   `GOOGLE_BOOKS_API_KEY=tu_clave`. No compartas ni versiones ese archivo.
+4. Reinicia con `./start`, que carga `.env` automáticamente. Una variable
+   ya definida en el entorno tiene prioridad sobre el archivo.
+
+La clave se usa solo en el servidor; no se envía al navegador ni se guarda en la
+biblioteca. Consulta la [guía oficial](https://developers.google.com/books/docs/v1/using).
+
+Sin clave, las consultas explícitas de Google pueden responder con límite de cuota
+(429). Su configuración no afecta al uso normal de Open Library. Amazon no
+requiere API para abrir enlaces; no se utiliza su API comercial ni se extraen
+metadatos de sus páginas.
 
 ## Tus datos
 
@@ -74,6 +159,7 @@ npm run --prefix web build
 
 Backend: FastAPI y SQLite. Frontend: React, TypeScript y Vite.
 Los datos y portadas proceden de [Open Library](https://openlibrary.org).
+La integración Google Books se conserva oculta para posibles pruebas futuras.
 
 Estado de dependencias: la auditoría de producción no detecta vulnerabilidades.
 La auditoría completa señala un aviso de ReDoS en `picomatch`, dependencia de las
@@ -87,7 +173,7 @@ La skill y [la visión](docs/vision.md) se mantienen con los cambios del proyect
 
 ## Próximos pasos
 
-Notas y opiniones por libro, MCP para asistentes, y evolución de la estantería.
+Notas y opiniones por libro y evolución de la estantería.
 Los resúmenes, recomendaciones y funciones de compartir siguen en definición.
 La intención es publicar el proyecto como open source; la licencia está pendiente
 de elegir. Consulta [la visión del proyecto](docs/vision.md).
