@@ -17,7 +17,8 @@ Desde la raíz del repositorio:
 El comando instala las dependencias cuando hace falta y compila el frontend.
 
 Abre **http://127.0.0.1:8000**. Para detener la app, pulsa Ctrl+C.
-El servidor escucha únicamente en tu ordenador. Esta versión no incluye login
+El servidor escucha únicamente en tu ordenador y solo atiende peticiones dirigidas
+a `127.0.0.1` o `localhost`. Esta versión no incluye login
 ni está preparada para exponerse directamente a Internet.
 
 ## Qué puedes hacer
@@ -53,8 +54,10 @@ ni está preparada para exponerse directamente a Internet.
   el retrato pasados quince minutos.
 - Ver título y autor en los lomos, con tipografías distintas y el nombre
   completo del autor. Pulsar el título de la ficha para editarlo en la cabecera;
-  «Guardar cambios» guarda juntos título, páginas, estado, colección, estilo, ISBN y enlace de Amazon.
-  Cerrar sin guardar descarta las modificaciones.
+  Título, páginas, estado, colección, estilo, ISBN y enlace de Amazon se guardan
+  automáticamente. Al cerrar, la ficha guarda los cambios pendientes.
+- Ver estilos de lomo aproximados según el sello o el ISBN documentado.
+  El selector de la ficha permite elegir un estilo manual o restaurar el automático.
 - Al añadir un libro o guardar el título, se corrige la inicial y se normalizan
   los títulos escritos enteramente en mayúsculas, conservando las siglas
   reconocidas y los números romanos habituales. Las mayúsculas interiores se
@@ -65,7 +68,7 @@ ni está preparada para exponerse directamente a Internet.
 - Abrir Amazon desde cada ficha, buscando siempre por título, autor e idioma.
   Puedes guardar el enlace de la edición correcta en «Editar ISBN y enlace».
 - Recuperar datos de la edición desde Open Library. Completa las páginas vacías
-  sin sustituir correcciones manuales; guarda con el botón general de la ficha.
+  sin sustituir correcciones manuales. Los datos incorporados se guardan automáticamente.
 
 Open Library es el catálogo que utiliza la app, con ediciones en español por
 defecto, opción de inglés y filtro de editorial. La búsqueda muestra una edición
@@ -97,14 +100,24 @@ web esté cerrada. Si configuraste `ANTIBIBLIOTECA_DB` en la web, configura esa
 misma ruta absoluta en el entorno del servidor MCP. Recarga la web para ver
 los cambios hechos desde un agente.
 
-- `list_books` busca entre los libros guardados, con filtros de colección
-  y estado de lectura.
+- `list_books` busca entre los libros guardados por título, autor, editorial
+  o ISBN, sin distinguir acentos, con filtros de colección y estado de lectura
+  y paginación.
+- `get_book` devuelve la ficha completa de un libro guardado por su ID numérico.
 - `search_catalog` busca en Open Library y devuelve los datos de cada edición
   sugerida.
 - `add_book` recibe una edición de la búsqueda y la guarda en biblioteca
   (`owned`) o deseos (`wishlist`).
 - `update_book` modifica solo los campos enviados. Usa el ID numérico del libro
   guardado para cambiar el estado, moverlo de colección o corregir sus datos.
+- `remove_book` elimina definitivamente un libro o deseo por su ID y devuelve
+  la ficha eliminada. Está marcada como destructiva para que el cliente pida
+  confirmación.
+- `set_author_name` fija cómo se muestra y ordena un autor de un libro guardado;
+  el cambio se aplica a toda la biblioteca.
+
+Los errores llegan al agente como mensajes de la aplicación (en español), sin
+códigos HTTP.
 
 ## Google Books (conservado, oculto en la app)
 
@@ -135,8 +148,9 @@ metadatos de sus páginas.
 ## Tus datos
 
 La base SQLite se crea en `data/library.sqlite3`, fuera de Git. Cada instalación
-tiene su propia biblioteca. Para hacer una copia, detén la aplicación y copia
-la carpeta `data/`. No publiques esa carpeta al compartir el código.
+tiene su propia biblioteca. Para hacer una copia, detén la aplicación y los
+clientes MCP y copia la carpeta `data/` completa (incluidos los archivos
+`-wal` y `-shm` si existen). No publiques esa carpeta al compartir el código.
 Puedes cambiar la ruta con la variable `ANTIBIBLIOTECA_DB`.
 
 ## Desarrollo
@@ -156,6 +170,9 @@ uv run pytest
 npm test --prefix web
 npm run --prefix web build
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta las mismas comprobaciones en
+cada push y pull request.
 
 Backend: FastAPI y SQLite. Frontend: React, TypeScript y Vite.
 Los datos y portadas proceden de [Open Library](https://openlibrary.org).

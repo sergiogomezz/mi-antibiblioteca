@@ -20,16 +20,21 @@ test("publisher aliases select families without guessing conglomerate collection
     "neutral",
   );
   assert.equal(automaticSpine({ ...book, publisher: null }), "neutral");
+  assert.equal(automaticSpine({ ...book, publisher: "O’Reilly Media" }), "oreilly");
+  assert.equal(automaticSpine({ ...book, publisher: "Random House Mondadori (Debate)" }), "debate");
+  assert.equal(automaticSpine({ ...book, publisher: "Anagrama", isbn: "9788433947666" }), "anagrama-compactos");
+  assert.equal(automaticSpine({ ...book, isbn: "9788498002997" }), "factoria");
 });
 test("a manual collection overrides the family without changing page thickness", () => {
   const auto = binding({ ...book, publisher: "Anagrama" });
   const manual = binding({
     ...book,
     publisher: "Anagrama",
-    spine_style: "anagrama-compactos",
+    isbn: "9788433947666",
+    spine_style: "oreilly",
   });
   assert.equal(auto.width, manual.width);
-  assert.equal(manual.style, "anagrama-compactos");
+  assert.equal(manual.style, "oreilly");
   assert.ok(binding({ ...book, number_of_pages: 600 }).width > auto.width);
   assert.equal(binding({ ...book, number_of_pages: null }).width, 24);
 });

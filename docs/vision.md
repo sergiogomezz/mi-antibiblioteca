@@ -43,8 +43,10 @@ bilingüe en español e inglés.
 Backend Python >=3.12 con FastAPI, httpx y SQLite; dependencias con uv.
 Frontend React, TypeScript y Vite en `web/`. El comando `./start` compila el
 frontend, instala sus dependencias si hace falta y arranca el backend con
-`uv run main.py`. La app escucha solo en `127.0.0.1:8000`. El README recoge
-también los comandos de desarrollo.
+`uv run main.py`. La app escucha solo en `127.0.0.1:8000` y rechaza peticiones
+cuyo `Host` no sea `127.0.0.1` o `localhost`, para evitar que una web ajena lea
+la biblioteca mediante DNS rebinding. Las escrituras exigen además un origen
+local. El README recoge también los comandos de desarrollo.
 
 ### Idiomas de interfaz
 
@@ -68,9 +70,11 @@ también los comandos de desarrollo.
   Los acabados conservan las muestras circulares de madera.
 - Sugerencias de editorial con `SuggestionInput`: mismo panel, búsqueda mientras
   se escribe y libertad para introducir otra editorial, sin lista cerrada.
+  Las sugerencias incluyen editoriales de habla inglesa y de informática,
+  como O’Reilly, Manning, No Starch Press y MIT Press, en ambos idiomas de búsqueda.
 - Navegación con flechas, Home/End, escritura para localizar una opción y Enter;
   Escape, Tab o pulsar fuera cierran el panel. Escape cierra primero el menú y no
-  la ficha. La selección de campos de ficha sigue pendiente del guardado general.
+  la ficha. Las selecciones de la ficha se guardan automáticamente.
 - Panel en la capa superior del navegador, con posición y altura adaptadas al
   espacio, también dentro de diálogos con desplazamiento y en móvil. Roles ARIA
   de combobox/listbox y opción activa para lectores de pantalla.
@@ -108,10 +112,15 @@ también los comandos de desarrollo.
 
 - Servidor MCP local por stdio con el SDK oficial de Python. Se inicia con
   `uv run -m antibiblioteca.mcp_server` y abre el mismo SQLite que la web.
-- `list_books` consulta la colección por título o autor, con filtros de
-  colección y lectura. `search_catalog` comparte la búsqueda web.
-  `add_book` y `update_book` reutilizan modelos, validaciones y operaciones
-  de la API. Se utiliza el ID guardado al editar o mover un libro.
+- `list_books` consulta la colección por título, autor, editorial o ISBN, con
+  filtros de colección y lectura. `get_book` devuelve una ficha completa.
+  `search_catalog` comparte la búsqueda web. `add_book`, `update_book`,
+  `remove_book` (destructiva) y `set_author_name` reutilizan modelos,
+  validaciones y operaciones de la API, de modo que el agente puede consultar y
+  mantener la biblioteca. Se utiliza el ID guardado al leer, editar, mover o
+  eliminar un libro. Los errores de la API llegan como mensajes limpios.
+- SQLite usa modo WAL y cada operación cierra su conexión, para que la web y el
+  servidor MCP puedan usar la base a la vez sin bloquearse en lecturas.
 - La web puede estar cerrada durante el uso por MCP. La configuración de
   clientes locales está en el README. Quedan pendientes clientes remotos,
   permisos específicos por agente y voz.
@@ -130,7 +139,7 @@ también los comandos de desarrollo.
   buscar por título/autor/editorial y abrir la ficha compartida. Orden por apellido.
 - «Ya lo tengo» pasa el libro a biblioteca conservando su ID, estado de lectura,
   correcciones, ISBN, páginas y enlaces. La ficha permite cambiar «Colección» con
-  «Guardar cambios» y quitar el deseo con confirmación. Los deseos persisten en SQLite.
+  guardado automático y quitar el deseo con confirmación. Los deseos persisten en SQLite.
 - Comprobada la vista vacía con la biblioteca real y el flujo de traspaso sobre una
   copia temporal de prueba, sin dejar libros de ejemplo ni modificar su posesión real.
 
@@ -141,13 +150,13 @@ también los comandos de desarrollo.
   no una edición verificada ni una garantía de filtrado de idioma de Amazon.
 - «Editar ISBN y enlace» permite corregir el ISBN y guardar un enlace HTTPS a un
   producto Amazon. Se valida el ISBN, se normaliza a ISBN-13 y se eliminan los
-  parámetros de seguimiento del enlace. Ambos se guardan con «Guardar cambios».
+  parámetros de seguimiento del enlace. Ambos se guardan automáticamente.
+  Un ISBN que ya pertenece a otro libro guardado se rechaza, igual que al añadir.
 - Al añadir desde la app, se recuperan ISBN y páginas de la edición Open Library.
   No se consulta Google Books. Nunca se sustituyen páginas aportadas explícitamente.
-- «Buscar datos de la edición» permite completar libros existentes sin escribir
-  inmediatamente: muestra fuente, título, editorial y fecha disponibles. Completa
-  ISBN y páginas vacías en el borrador; conserva las páginas que ya estén indicadas.
-  Los datos se guardan solo con el botón general; título y autor no se sobrescriben.
+- «Buscar datos de la edición» muestra la fuente y completa el ISBN y las páginas
+  si faltan. La ficha guarda las incorporaciones automáticamente y conserva los
+  datos existentes, incluidas las páginas corregidas a mano.
 - La integración Google conservada exige ISBN coincidente e idioma español/inglés compatible; se
   descartan ebooks identificados y recuentos contradictorios. No se utiliza el
   producto más popular para inferir la edición, ni se extraen datos de Amazon.
@@ -163,8 +172,9 @@ también los comandos de desarrollo.
 
 - Baldas con libros de lomo interactivos; pulsarlos abre la ficha con portada,
   editorial, estado, páginas y selección de estilo de lomo. Pulsar el título en
-  la cabecera permite editarlo ahí mismo. Un único «Guardar cambios» guarda juntos
-  título, páginas, estado, colección, estilo, ISBN y enlace; cerrar la ficha descarta cambios sin guardar.
+  la cabecera permite editarlo ahí mismo. Título, páginas, estado, colección, estilo,
+  ISBN y enlace se guardan tras una pausa breve. Cerrar la ficha guarda los cambios
+  pendientes. Si falla el guardado, la ficha queda abierta y muestra el error.
   Los cambios persisten y se reflejan en Estantería, Lista y Autores, conservando
   la edición y el resto de datos.
 - Los lomos muestran título y nombre completo habitual del autor, también en los
@@ -173,13 +183,12 @@ también los comandos de desarrollo.
 - Ancho por páginas: `6 + 0,06 × páginas` px, limitado a 12–110 px por legibilidad.
   Si no se conoce, 24 px provisionales. Al añadir, se consultan páginas de la
   edición; la ficha permite corregirlas o borrarlas. No inventar el dato.
-- Catálogo de estilos en `web/src/spines.ts`: Herder blanco/verde, Anagrama crema,
-  Compactos, Alianza bolsillo, Acantilado rojo, Penguin Classics negro, Penguin
-  clásico naranja y neutro. Referencias y límites en `docs/spines.md`.
-- La editorial normalizada determina el estilo automático; no se deduce una
-  colección de un grupo editorial (PRH no implica Penguin Classics). Hay una regla
-  específica para una edición Herder con cubierta verde conocida. La elección
-  manual se guarda como `spine_style`; null restablece el automático.
+- El catálogo de estilos incluye sellos en español e inglés. Referencias y
+  límites en `docs/spines.md`.
+- En modo automático se priorizan los ISBN documentados para ediciones como
+  *Klara y el Sol* (Compactos) y después se reconoce el sello por su nombre.
+  Un grupo editorial por sí solo no identifica una colección. La selección
+  manual tiene prioridad y se guarda como `spine_style`; null restaura el automático.
 - Los lomos son aproximaciones, no fotografías verificadas del ejemplar. Alturas
   y algunos colores siguen siendo ilustrativos.
 - Acabados: Nogal (el marrón oscuro original, preferido y predeterminado), Cerezo,
@@ -316,9 +325,21 @@ personal enlaza a esa copia. El usuario pidió que las propias skills se actuali
 cuando cambie el proyecto, junto con visión y documentación, sin versiones divergentes.
 
 Comprobaciones: `uv run pytest`, `npm test --prefix web` y
-`npm run --prefix web build`. Última comprobación funcional: 49 pruebas Python y
-18 de frontend, build correcto; comprobadas las vistas en navegador y móvil según
-los cambios. Auditoría npm: aviso conocido en `picomatch` de herramientas de
+`npm run --prefix web build`. Una prueba Python comprueba que los estilos de
+lomo de `web/src/spines.ts` coinciden con `SpineStyle` del backend; al añadir un
+estilo hay que declararlo en ambos. Otra prueba exige que cada clave literal de
+`t()` exista en `messages.ts`. GitHub Actions ejecuta las tres comprobaciones en
+cada push y pull request. Última comprobación funcional: 94 pruebas Python y
+31 de frontend, build correcto. La división del frontend en módulos se comprobó
+con capturas idénticas de las vistas principales; búsqueda, diálogos y
+autoguardado no se han revisado en navegador tras ese cambio.
+
+Organización del código: la búsqueda en Open Library vive en `catalog.py`
+(`search_open_library`); la ruta `/api/search` de `app.py` traduce errores y
+aplica las preferencias de autor. En el frontend, `main.tsx` compone las vistas
+y conserva el estado compartido; `api.ts` (errores de red traducidos),
+`Bookshelf.tsx`, `AuthorsView.tsx`, `AuthorPortrait.tsx`, `SearchDialog.tsx` y
+`useLibraryRoute.ts` contienen el resto. Auditoría npm: aviso conocido en `picomatch` de herramientas de
 Vite, documentado en README; auditoría de producción sin avisos en la revisión previa.
 
 El usuario autorizó versionar la implementación y la documentación y subirlas a

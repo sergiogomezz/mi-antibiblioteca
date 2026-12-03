@@ -19,11 +19,25 @@ verificadas del ejemplar del usuario. No se incluyen fotografías ni logotipos a
 - Herder: se consultó la portada de la edición guardada
   [OL26482265M](https://openlibrary.org/books/OL26482265M), verde con zona blanca,
   y se ofrece además una variante blanca con texto azul. El lomo no está fotografiado.
+- [Klara y el Sol](https://www.anagrama-ed.es/libro/compactos/klara-y-el-sol/9788433947666/CM_859):
+  Anagrama confirma que el ISBN 9788433947666 pertenece a Compactos.
+- [Pensad en Flebas](https://www.casadellibro.com/libro-pensad-en-flebas/9788498002997/1122614)
+  y [El viejo y el mar](https://www.casadellibro.com/libro-el-viejo-y-el-mar/9788432033568/285669):
+  sus ISBN permiten reconocer La Factoría de Ideas y Planeta cuando falta el
+  sello o el catálogo trae una errata.
+- Los estilos de Alfaguara, Debolsillo, Debate, Literatura Random House, Planeta,
+  Emecé, Ediciones B, La Factoría de Ideas, O’Reilly, Manning y Orbit usan
+  composiciones propias con diferencias de altura, bandas, contraste y tipografía.
+  Se consultaron las fichas de [Manning](https://www.manning.com/books/build-a-large-language-model-from-scratch),
+  [O’Reilly](https://www.oreilly.com/library/view/ai-engineering/9781098166298/) y
+  [Orbit](https://www.hachettebookgroup.com/titles/ann-leckie/ancillary-justice/9780316565172/)
+  como referencia de familia, sin atribuirles el aspecto exacto de los lomos.
 
 ## Selección
 
 1. Una elección manual `spine_style` prevalece sobre la automática.
-2. El automático normaliza la editorial y reconoce las familias disponibles.
+2. El automático aplica primero las coincidencias documentadas por ISBN y
+   después normaliza la editorial para reconocer el sello.
 3. No equipara un grupo editorial con una colección (PRH no implica Classics).
 4. Si no reconoce el sello, usa un lomo neutro.
 

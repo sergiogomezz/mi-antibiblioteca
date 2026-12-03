@@ -27,3 +27,29 @@ test("reading statuses and spine choices are localized without changing stored k
   assert.equal(translate("es", spineStyles.herder.label), "Herder · blanco");
   assert.equal(translate("en", spineStyles.herder.label), "Herder · white");
 });
+
+test("every literal t() key used in the interface has a Spanish translation", async () => {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const { spanishMessages } = await import("../src/messages.ts");
+  const directory = new URL("../src/", import.meta.url);
+  const missing = [];
+  let count = 0;
+  for (const file of await readdir(directory)) {
+    if (!/\.tsx?$/.test(file)) continue;
+    const source = await readFile(new URL(file, directory), "utf8");
+    for (const [, key] of source.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) {
+      count++;
+      if (!Object.hasOwn(spanishMessages, JSON.parse(`"${key}"`))) missing.push(`${file}: ${key}`);
+    }
+  }
+  assert.ok(count > 50, "the scan should find the interface strings");
+  assert.deepEqual(missing, []);
+});
+
+test("message keys used outside t() literals are translated", async () => {
+  const { spanishMessages } = await import("../src/messages.ts");
+  const { networkErrorMessage, genericErrorMessage } = await import("../src/api.ts");
+  for (const key of [networkErrorMessage, genericErrorMessage, ...Object.values(labels)]) {
+    assert.ok(Object.hasOwn(spanishMessages, key), key);
+  }
+});

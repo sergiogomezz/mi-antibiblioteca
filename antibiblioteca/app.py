@@ -1,9 +1,8 @@
 import json
 import os
-import re
 import sqlite3
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal
@@ -15,7 +14,9 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
-from antibiblioteca.catalog import CatalogUnavailable, normalized_text, search_google_books
+from antibiblioteca.catalog import (
+    CatalogUnavailable, InvalidIsbn, search_google_books, search_open_library,
+)
 from antibiblioteca.authors import identity_key, normal_name, present_authors
 from antibiblioteca.metadata import (
     MetadataUnavailable, google_books_metadata, normalize_amazon_url,
@@ -38,19 +39,42 @@ SpineStyle = Literal[
     "acantilado",
     "penguin-classics",
     "penguin-orange",
+    "alfaguara",
+    "debolsillo",
+    "debate",
+    "random-house",
+    "planeta",
+    "emece",
+    "ediciones-b",
+    "factoria",
+    "oreilly",
+    "manning",
+    "orbit",
 ]
 
 
+# The web app and the MCP server can open the same database at the same time.
+ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
+
+
+@contextmanager
 def connect():
-    db = sqlite3.connect(DB_PATH)
+    """Open the library, commit or roll back the transaction, and always close it."""
+    db = sqlite3.connect(DB_PATH, timeout=10)
     db.row_factory = sqlite3.Row
-    return db
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 @asynccontextmanager
 async def lifespan(app):
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     with connect() as db:
+        # WAL lets the web app read while an agent writes through MCP.
+        db.execute("PRAGMA journal_mode=WAL")
         db.execute("BEGIN IMMEDIATE")
         db.execute("""CREATE TABLE IF NOT EXISTS books (
             id INTEGER PRIMARY KEY, source_id TEXT NOT NULL UNIQUE,
@@ -89,7 +113,11 @@ app = FastAPI(title="Mi antibiblioteca", lifespan=lifespan)
 
 
 @app.middleware("http")
-async def local_writes(request: Request, call_next):
+async def local_only(request: Request, call_next):
+    # Reject DNS rebinding: a foreign domain resolved to 127.0.0.1 must not read the library.
+    host = request.headers.get("host", "").rsplit(":", 1)[0].lower()
+    if host not in ALLOWED_HOSTS:
+        return JSONResponse({"detail": "Host no permitido"}, status_code=400)
     # A foreign web page must not write to a local user's library.
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         origin = request.headers.get("origin")
@@ -182,87 +210,14 @@ async def search(
         with connect() as db:
             prefs = author_preferences(db)
         return [present_authors(result, prefs) for result in results]
-    isbn = re.sub(r"[\s-]", "", query)
-    is_isbn = re.fullmatch(r"(\d{13}|\d{9}[\dXx])", isbn)
-    exact_isbn = normalize_isbn(isbn) if is_isbn else None
-    if is_isbn and not exact_isbn:
-        raise HTTPException(422, "Escribe un ISBN válido.")
-    term = f"isbn:{exact_isbn}" if exact_isbn else f"({query})"
-    code = {"es": "spa", "en": "eng"}[language]
-    term += f" AND language:{code}"
-    if publisher.strip():
-        escaped = publisher.strip().replace("\\", "\\\\").replace('"', '\\"')
-        term += f' AND publisher:"{escaped}"'
-    params = {
-        "q": term,
-        "limit": 12,
-        "lang": language,
-        "fields": "key,author_name,first_publish_year,editions,editions.key,editions.title,editions.language,editions.publisher,editions.cover_i,editions.isbn,editions.publish_year",
-    }
     try:
-        async with httpx.AsyncClient(timeout=20) as client:
-            response = await client.get(
-                "https://openlibrary.org/search.json",
-                params=params,
-                headers={"User-Agent": "MiAntibiblioteca/0.1 (personal local library)"},
-            )
-            response.raise_for_status()
-            docs = response.json()["docs"]
-    except (httpx.HTTPError, ValueError, KeyError):
+        results = await search_open_library(query, language, publisher)
+    except InvalidIsbn:
+        raise HTTPException(422, "Escribe un ISBN válido.")
+    except CatalogUnavailable:
         raise HTTPException(
             502, "Open Library no responde ahora. Prueba de nuevo en un momento."
         )
-    results = []
-    seen_works = set()
-    seen_editions = set()
-    publisher_filter = normalized_text(publisher.strip())
-    for doc in docs:
-        work_id = doc.get("key", "").split("/")[-1]
-        if work_id in seen_works:
-            continue
-        for edition in doc.get("editions", {}).get("docs", []):
-            source_id = edition.get("key", "").split("/")[-1]
-            # Work titles/covers can belong to a different language; only trust
-            # the matching edition's metadata and its explicitly declared language.
-            if (
-                code not in edition.get("language", [])
-                or not re.fullmatch(r"OL\d+M", source_id)
-                or source_id in seen_editions
-            ):
-                continue
-            publishers = edition.get("publisher", [])
-            if publisher_filter and not any(publisher_filter in normalized_text(name) for name in publishers):
-                continue
-            identifiers = [
-                normalized for value in edition.get("isbn", [])
-                if isinstance(value, str) and (normalized := normalize_isbn(value))
-            ]
-            if exact_isbn and exact_isbn not in identifiers:
-                continue
-            years = edition.get("publish_year", [])
-            edition_year = years[0] if len(years) == 1 and re.fullmatch(r"[1-9]\d{3}", str(years[0])) else None
-            seen_editions.add(source_id)
-            if work_id:
-                seen_works.add(work_id)
-            results.append(
-                {
-                    "source_id": source_id,
-                    "work_id": work_id if re.fullmatch(r"OL\d+W", work_id) else None,
-                    "title": edition.get("title", "Sin título"),
-                    "author": ", ".join(doc.get("author_name", []))
-                    or "Autor desconocido",
-                    "authors": doc.get("author_name", []),
-                    "year": doc.get("first_publish_year"),
-                    "publication_date": str(edition_year) if edition_year else None,
-                    "cover_id": edition.get("cover_i"),
-                    "publisher": ", ".join(publishers) or None,
-                    "language": code,
-                    "isbn": exact_isbn or next(iter(identifiers), None),
-                }
-            )
-            break
-        if exact_isbn and results:
-            break
     with connect() as db:
         prefs = author_preferences(db)
     return [present_authors(result, prefs) for result in results]
@@ -341,6 +296,7 @@ def save_author_preference(preference: AuthorPreference):
                 preference.sort_name.strip(),
             ),
         )
+    # Read after the commit so the response includes the saved preference.
     return books()
 
 
@@ -544,11 +500,18 @@ def change_status(book_id: int, update: BookUpdate):
         raise HTTPException(422, "Escribe un título.")
     assignments = ", ".join(f"{column}=?" for column in values)
     with connect() as db:
-        if "title" in values:
+        if "title" in values or values.get("isbn"):
+            # Lock before reading so the checks and the update see the same rows.
             db.execute("BEGIN IMMEDIATE")
             book = db.execute("SELECT language FROM books WHERE id=?", (book_id,)).fetchone()
             if book is None:
                 raise HTTPException(404, "Libro no encontrado.")
+            # Each edition is stored once, as add_book enforces across providers.
+            if values.get("isbn") and db.execute(
+                "SELECT id FROM books WHERE isbn=? AND id!=?", (values["isbn"], book_id)
+            ).fetchone():
+                raise HTTPException(409, "Esta edición ya está guardada en tu biblioteca o en deseos.")
+        if "title" in values:
             values["title"] = normalize_title(values["title"], book["language"])
         if not db.execute(
             f"UPDATE books SET {assignments} WHERE id=?", (*values.values(), book_id)
@@ -564,6 +527,8 @@ def remove_book(book_id: int):
     with connect() as db:
         if not db.execute("DELETE FROM books WHERE id=?", (book_id,)).rowcount:
             raise HTTPException(404, "Libro no encontrado.")
+        # Portrait lookups are cached per book; shared portrait images stay per author.
+        db.execute("DELETE FROM author_portraits WHERE book_id=?", (book_id,))
 
 
 if (ROOT / "web/dist").exists():

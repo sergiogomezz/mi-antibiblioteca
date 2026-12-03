@@ -646,6 +646,11 @@ dialog::backdrop {
   font-family: Arial, sans-serif;
   font-weight: 500;
   letter-spacing: 0.1px;
+  line-height: 1.05;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  text-align: start;
 }
 .spine-author {
   writing-mode: vertical-rl;
@@ -721,7 +726,6 @@ dialog::backdrop {
   outline: 1px solid #fff9;
   outline-offset: 2px;
   padding: 4px 1px;
-  font-size: 10px;
 }
 .spine-anagrama-compactos .spine-author {
   color: #242625;
@@ -789,6 +793,71 @@ dialog::backdrop {
 .spine-penguin-orange .spine-mark {
   font-family: Arial, sans-serif;
   font-size: 6px;
+}
+.spine-alfaguara {
+  background-image: linear-gradient(to bottom, #273d45 7px, transparent 7px);
+}
+.spine-alfaguara .spine-title,
+.spine-emece .spine-title,
+.spine-random-house .spine-title,
+.spine-orbit .spine-title {
+  font-family: Georgia, serif;
+}
+.spine-alfaguara .spine-author,
+.spine-emece .spine-author,
+.spine-random-house .spine-author,
+.spine-orbit .spine-author {
+  font-family: Arial, sans-serif;
+}
+.spine-debolsillo {
+  border-top: 5px solid #bd4b3d;
+  background-image: linear-gradient(to top, #dbccad 45px, transparent 45px);
+}
+.spine-debate {
+  border-bottom: 4px solid #b84a35;
+}
+.spine-random-house {
+  border-top: 5px solid #383b34;
+}
+.spine-planeta {
+  border-bottom: 5px solid #d6ba7d;
+}
+.spine-emece {
+  border-top: 5px solid #84372a;
+  border-bottom: 3px solid #84372a;
+}
+.spine-ediciones-b {
+  border-top: 6px solid #d2bf91;
+}
+.spine-factoria {
+  background-image: linear-gradient(to top, #191829 52px, transparent 52px);
+}
+.spine-oreilly {
+  background-image: linear-gradient(to bottom, #a62826 8px, transparent 8px);
+  border-bottom: 4px solid #a62826;
+}
+.spine-oreilly .spine-author,
+.spine-oreilly .spine-mark {
+  color: #8c2825;
+}
+.spine-oreilly .spine-title,
+.spine-manning .spine-title {
+  font-weight: 700;
+}
+.spine-manning {
+  background-image: linear-gradient(to top, #252421 48px, transparent 48px);
+}
+.spine-orbit {
+  border-bottom: 4px solid #a89a79;
+}
+.spine-debolsillo .spine-mark,
+.spine-random-house .spine-mark,
+.spine-ediciones-b .spine-mark,
+.spine-factoria .spine-mark,
+.spine-manning .spine-mark {
+  font-family: Arial, sans-serif;
+  font-size: 6px;
+  height: 43px;
 }
 .book-detail .spine-picker {
   display: flex;
@@ -1521,7 +1590,7 @@ dialog::backdrop {
   resize: vertical;
 }
 .book-detail-fields { flex: 1; min-width: 0; }
-.detail-actions, .detail-save {
+.detail-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1529,7 +1598,6 @@ dialog::backdrop {
   gap: 12px;
 }
 .detail-actions { border-top: 1px solid #dedfd4; margin-top: 18px; padding-top: 18px; }
-.detail-save { margin-left: auto; }
 
 .edition-links {
   margin-top: 20px;

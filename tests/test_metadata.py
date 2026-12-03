@@ -3,7 +3,7 @@ import asyncio
 import httpx
 import pytest
 
-from antibiblioteca.metadata import google_books_metadata, normalize_isbn
+from antibiblioteca.metadata import google_books_metadata, normalize_isbn, open_library_metadata
 
 
 @pytest.mark.parametrize('raw, expected', [
@@ -53,3 +53,33 @@ def test_google_key_is_used_server_side_and_provider_errors_are_contained(monkey
     monkeypatch.setattr(httpx.AsyncClient, 'get', get)
     with pytest.raises(MetadataUnavailable):
         asyncio.run(google_books_metadata('9780141182803', 'eng'))
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [(176, 176), (None, None), (0, None), (-1, None), ("176", None), (True, None), (20001, None)],
+)
+def test_open_library_edition_pages_are_validated(monkeypatch, value, expected):
+    async def get(self, url, **kwargs):
+        assert url == "https://openlibrary.org/books/OL123M.json"
+        return httpx.Response(200, json={"number_of_pages": value}, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    assert asyncio.run(open_library_metadata("OL123M"))["number_of_pages"] == expected
+
+
+def test_open_library_metadata_takes_a_valid_edition_isbn_and_contains_errors(monkeypatch):
+    payload = {"isbn_13": ["9780141182804"], "isbn_10": ["0141182806"]}
+
+    async def get(self, url, **kwargs):
+        if payload is None:
+            raise httpx.ConnectError("offline")
+        return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    assert asyncio.run(open_library_metadata("OL123M"))["isbn"] == "9780141182803"
+    # Works and Google Books identifiers have no Open Library edition record.
+    assert asyncio.run(open_library_metadata("OL1W")) == {}
+    assert asyncio.run(open_library_metadata("GB:abc")) == {}
+    payload = None
+    assert asyncio.run(open_library_metadata("OL123M")) == {}

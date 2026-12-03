@@ -1,13 +1,14 @@
 import { Dropdown } from "./Dropdown";
 import { useI18n } from "./LanguageProvider";
-import { useRef, useState } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useState, type Ref } from "react";
 import { amazonSearchUrl } from "./amazon";
+import { api, genericErrorMessage } from "./api";
 import { Cover } from "./BookCover";
 import { displayAuthor } from "./authors";
 import { labels, type Book, type Status, type Ownership } from "./books";
 import { automaticSpine, spineStyles, type SpineStyle } from "./spines";
 
-export type BookChanges = {
+export type BookChanges = Partial<{
   title: string;
   isbn: string | null;
   amazon_url: string | null;
@@ -15,7 +16,7 @@ export type BookChanges = {
   status: Status;
   ownership: Ownership;
   spine_style: SpineStyle | null;
-};
+}>;
 
 type EditionMetadata = {
   isbn: string | null;
@@ -28,11 +29,12 @@ type EditionMetadata = {
   notice?: string | null;
 };
 
-export function BookDetail({ book, busy, error, onSave, onClose, onRemove }: {
+export function BookDetail({ book, busy, error, onSave, onClose, onRemove, ref }: {
+  ref: Ref<{ close: () => void }>;
   book: Book;
   busy: boolean;
   error: string;
-  onSave: (changes: BookChanges) => Promise<Book | null>;
+  onSave: (changes: BookChanges) => Promise<Book>;
   onClose: () => void;
   onRemove: () => void;
 }) {
@@ -48,55 +50,87 @@ export function BookDetail({ book, busy, error, onSave, onClose, onRemove }: {
   const [metadata, setMetadata] = useState<EditionMetadata | null>(null);
   const [metadataError, setMetadataError] = useState("");
   const [lookingUp, setLookingUp] = useState(false);
-  const lookupVersion = useRef(0);
+  const [invalidPages, setInvalidPages] = useState(false);
   const fieldsDisabled = busy || lookingUp;
   async function lookupMetadata() {
-    const version = ++lookupVersion.current;
     setLookingUp(true);
     setMetadataError("");
     setMetadata(null);
     try {
       const query = isbn.trim() ? `?${new URLSearchParams({ isbn: isbn.trim() })}` : "";
-      const response = await fetch(`/api/books/${book.id}/metadata${query}`);
-      const result = await response.json();
-      if (!response.ok) throw new Error(typeof result.detail === "string" ? result.detail : t("Could not retrieve the details."));
-      if (version !== lookupVersion.current) return;
-      const found = result as EditionMetadata;
+      const found = await api<EditionMetadata>(`/books/${book.id}/metadata${query}`);
       setMetadata(found);
-      setIsbn(found.isbn ?? "");
+      if (!isbn.trim() && found.isbn) setIsbn(found.isbn);
       // Existing page counts (including manual corrections) always win.
       if (!pages && found.number_of_pages) setPages(String(found.number_of_pages));
-      setSaved(false);
     } catch (error) {
-      if (version === lookupVersion.current) setMetadataError((error as Error).message);
+      const message = (error as Error).message;
+      setMetadataError(message === genericErrorMessage ? "Could not retrieve the details." : message);
     } finally {
-      if (version === lookupVersion.current) setLookingUp(false);
+      setLookingUp(false);
     }
   }
-  const [saved, setSaved] = useState(false);
-  const dirty = title.trim() !== book.title || pages !== String(book.number_of_pages ?? "") ||
-    ownership !== (book.ownership ?? "owned") || status !== book.status || style !== (book.spine_style ?? "auto") ||
-    isbn.trim() !== (book.isbn ?? "") || amazonUrl.trim() !== (book.amazon_url ?? "");
+  const [saving, setSaving] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [failedDraft, setFailedDraft] = useState<string | null>(null);
+  const pageCount = pages ? Number(pages) : null;
+  const changes: BookChanges = {
+    ...(title.trim() !== book.title && { title: title.trim() }),
+    ...(pageCount !== (book.number_of_pages ?? null) && { number_of_pages: pageCount }),
+    ...(ownership !== (book.ownership ?? "owned") && { ownership }),
+    ...(status !== (book.status ?? "pending") && { status }),
+    ...(style !== (book.spine_style ?? "auto") && { spine_style: style === "auto" ? null : style }),
+    ...(isbn.trim() !== (book.isbn ?? "") && { isbn: isbn.trim() || null }),
+    ...(amazonUrl.trim() !== (book.amazon_url ?? "") && { amazon_url: amazonUrl.trim() || null }),
+  };
+  const dirty = Object.keys(changes).length > 0;
+  const draftKey = JSON.stringify(changes);
+  const validationError = !title.trim() ? "Enter a title" : invalidPages ? "Enter a whole page count from 1 to 20,000." : "";
+
+  function requestClose() {
+    setFailedDraft(null);
+    setClosing(true);
+  }
+  useImperativeHandle(ref, () => ({ close: requestClose }));
+
+  const persist = useEffectEvent(async () => {
+    setSaveError("");
+    if (validationError) {
+      setSaveError(validationError);
+      setClosing(false);
+      return;
+    }
+    if (!dirty) {
+      if (closing) onClose();
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await onSave(changes);
+      // Keep newer typing while accepting the server's normalized values.
+      if ("title" in changes) setTitle((current) => current === title ? updated.title : current);
+      if ("isbn" in changes) setIsbn((current) => current === isbn ? updated.isbn ?? "" : current);
+      if ("amazon_url" in changes) setAmazonUrl((current) => current === amazonUrl ? updated.amazon_url ?? "" : current);
+      if ("number_of_pages" in changes) {
+        setPages((current) => current === pages ? String(updated.number_of_pages ?? "") : current);
+      }
+    } catch (error) {
+      setSaveError((error as Error).message);
+      setFailedDraft(draftKey);
+      setClosing(false);
+    } finally {
+      setSaving(false);
+    }
+  });
+  useEffect(() => {
+    if (saving || fieldsDisabled || (!closing && draftKey === failedDraft)) return;
+    const timer = window.setTimeout(() => void persist(), closing ? 0 : 500);
+    return () => window.clearTimeout(timer);
+  }, [draftKey, failedDraft, validationError, saving, fieldsDisabled, closing]);
 
   return (
-    <form className="dialog-inner" onChange={() => setSaved(false)} onSubmit={async (event) => {
-      event.preventDefault();
-      if (!title.trim()) {
-        setEditingTitle(true);
-        return;
-      }
-      const updated = await onSave({ title: title.trim(), number_of_pages: pages ? Number(pages) : null,
-        status, ownership, spine_style: style === "auto" ? null : style,
-        isbn: isbn.trim() || null, amazon_url: amazonUrl.trim() || null });
-      if (updated) {
-        setTitle(updated.title);
-        setIsbn(updated.isbn ?? "");
-        setAmazonUrl(updated.amazon_url ?? "");
-        setPages(pages ? String(Number(pages)) : "");
-        setEditingTitle(false);
-        setSaved(true);
-      }
-    }}>
+    <form className="dialog-inner" onSubmit={(event) => event.preventDefault()}>
       <div className="dialog-heading">
         <h2 id="book-title" className="editable-title">
           {editingTitle ? (
@@ -116,7 +150,7 @@ export function BookDetail({ book, busy, error, onSave, onClose, onRemove }: {
           )}
         </h2>
         <button type="button" className="close" aria-label={t("Close book details")}
-          disabled={fieldsDisabled} onClick={onClose}>×</button>
+          disabled={busy} onClick={requestClose}>×</button>
       </div>
       <div className="book-detail">
         <Cover book={book} />
@@ -142,7 +176,7 @@ export function BookDetail({ book, busy, error, onSave, onClose, onRemove }: {
                 onChange={(event) => { setIsbn(event.target.value); setMetadata(null); setMetadataError(""); }} />
             </label>
             </details>
-            <button type="button" className="add-button metadata-lookup" disabled={fieldsDisabled}
+            <button type="button" className="add-button metadata-lookup" disabled={fieldsDisabled || saving}
               onClick={() => void lookupMetadata()}>{lookingUp ? t("Looking up details…") : t("Look up edition details")}</button>
             {metadataError && <p className="error" role="alert">{t(metadataError)}</p>}
             {metadata && <div className="metadata-result" role="status">
@@ -156,7 +190,10 @@ export function BookDetail({ book, busy, error, onSave, onClose, onRemove }: {
           </section>
           <div className="pages-form">
             <label>{t("Pages")} <input name="pages" type="number" min="1" max="20000"
-              value={pages} disabled={fieldsDisabled} onChange={(event) => setPages(event.target.value)}
+              value={pages} disabled={fieldsDisabled} onChange={(event) => {
+                setPages(event.target.value);
+                setInvalidPages(!event.target.validity.valid);
+              }}
               placeholder={t("Unknown")} aria-label={t("Page count")} /></label>
           </div>
           {!pages && <p className="hint">{t("Page count unknown: provisional spine width.")}</p>}
@@ -178,13 +215,10 @@ export function BookDetail({ book, busy, error, onSave, onClose, onRemove }: {
           <p className="hint">{t("Approximate design. Choose a collection if the automatic style does not match your copy.")}</p>
         </div>
       </div>
-      {error && <p className="error" role="alert">{t(error)}</p>}
+      {(saveError || error) && <p className="error" role="alert">{t(saveError || error)}</p>}
       <div className="detail-actions">
-        <button type="button" className="remove" disabled={fieldsDisabled} onClick={onRemove}>{book.ownership === "wishlist" ? t("Remove from wishlist") : t("Remove from my library")}</button>
-        <div className="detail-save">
-          <span className="hint" role="status">{saved && !dirty ? t("Changes saved") : dirty ? t("Unsaved changes") : ""}</span>
-          <button type="submit" className="primary" disabled={fieldsDisabled || !dirty}>{busy ? t("Saving…") : t("Save changes")}</button>
-        </div>
+        <button type="button" className="remove" disabled={fieldsDisabled || saving} onClick={onRemove}>{book.ownership === "wishlist" ? t("Remove from wishlist") : t("Remove from my library")}</button>
+        <span className="hint" role="status">{saving ? t("Saving…") : ""}</span>
       </div>
     </form>
   );

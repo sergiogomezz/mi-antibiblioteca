@@ -8,5 +8,5 @@ export function moveOptionIndex(options: { disabled?: boolean }[], current: numb
 }
 
 export function normalizeOptionText(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+  return value.normalize("NFD").replace(/[\u0300-\u036f'’]/g, "").toLocaleLowerCase();
 }

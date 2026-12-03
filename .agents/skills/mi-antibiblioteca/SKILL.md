@@ -34,7 +34,8 @@ cuando se haya solicitado commit.
   las opciones 🇪🇸/🇬🇧. Preferencia `antibiblioteca.locale`.
 - Todos los desplegables deben usar el diseño propio compartido de `Dropdown.tsx`,
   sin menús nativos de `<select>` ni `<datalist>`. Las sugerencias de editorial usan
-  `SuggestionInput` y admiten texto libre. Conservar teclado, Escape, cierre al
+  `SuggestionInput`, incluyen sellos en español e inglés y admiten texto libre.
+  Conservar teclado, Escape, cierre al
   pulsar fuera, selección marcada, adaptación al espacio y funcionamiento en diálogos.
   Los acabados mantienen sus muestras circulares de madera.
 - Amazon: buscar siempre por título, autor e idioma, nunca por ISBN, incluso
@@ -46,11 +47,13 @@ cuando se haya solicitado commit.
   clave en `.env`, fuera de Git, y los registros `GB:<volume_id>` ya guardados.
   Los endpoints admiten `provider=google_books` explícito para futuras pruebas.
   Conservar la detección de duplicados por ISBN entre proveedores.
-- Las consultas de páginas no deben sobrescribir correcciones manuales. ISBN y
-  enlace se guardan con el botón general; consultar metadatos no escribe.
+- Las consultas de metadatos completan los campos vacíos de ISBN y páginas y
+  conservan las correcciones manuales. La ficha guarda lo incorporado automáticamente.
 
 - Biblioteca personal local y autoalojable. Datos SQLite, copias y secretos fuera
-  de Git. El deseo de abrir el código no autoriza publicar datos ni desplegar.
+  de Git. Conservar la comprobación de `Host` local (DNS rebinding), la de origen
+  en escrituras, el modo WAL y `connect()` como gestor que confirma y cierra.
+  Leer los datos de respuesta después de confirmar la transacción. El deseo de abrir el código no autoriza publicar datos ni desplegar.
 - La página principal es una estantería literal con lomos, no una cuadrícula ni
   una portada promocional. Conservar el acabado Nogal original y la textura de
   madera; el desplegable de acabados muestra muestras circulares de color.
@@ -58,7 +61,7 @@ cuando se haya solicitado commit.
   `ownership` (`owned`/`wishlist`) separado del estado de lectura; los registros
   anteriores son `owned`. Excluir deseos de Estantería, Lista, Autores y recuentos.
   «Ya lo tengo» mueve el mismo registro a biblioteca, sin duplicarlo ni perder datos.
-  La búsqueda comparte destinos; la ficha cambia colección con el guardado general.
+  La búsqueda comparte destinos; la ficha guarda el cambio de colección automáticamente.
 - Estantería, Lista y Autores comparten libros y fichas. Orden predeterminado por
   apellido; nombre habitual separado de la identidad original del catálogo.
 - Al recargar, espera a los datos para mostrar los recuentos y estados vacíos,
@@ -74,10 +77,10 @@ cuando se haya solicitado commit.
   pueden corregir en la ficha. No hagas migraciones masivas de títulos por esta regla.
 - Mostrar título y nombre completo habitual del autor en todos los lomos,
   incluidos los estrechos, con tipografías distintas. No abreviar a iniciales.
-- El título de la ficha se edita al pulsar la propia cabecera. Un único botón
-  «Guardar cambios» persiste título, páginas, estado, colección, estilo, ISBN y enlace juntos; no guardar
-  campos automáticamente. Cerrar descarta el borrador. Conservar la edición y
-  los demás datos del libro.
+- El título de la ficha se edita al pulsar la propia cabecera. Título, páginas,
+  estado, colección, estilo, ISBN y enlace se guardan automáticamente. Cerrar
+  procesa los cambios pendientes y conserva la ficha abierta si falla el guardado.
+  Enviar solo los campos modificados y conservar el resto de datos del libro.
 - Retratos: Open Library como primera fuente; sin foto, usar Wikipedia/Wikimedia
   con identidad comprobada por referencias del autor o libro, y retratos
   verificados en `portraits.py`, incluidas fichas públicas de autores, editoriales
@@ -90,6 +93,10 @@ cuando se haya solicitado commit.
   con sus créditos, y entrega el enlace local en el perfil de cada libro.
 - Los estilos editoriales y grosores son aproximaciones. No afirmar que un lomo
   es exacto ni inventar páginas, retratos, opiniones o contenido de un libro.
+  La selección manual prevalece. Para el automático, priorizar coincidencias por
+  ISBN documentadas en `docs/spines.md` y después el sello de la edición; no
+  deducir una colección a partir de un grupo editorial. Cada estilo nuevo se
+  declara en `web/src/spines.ts` y en `SpineStyle` de `app.py`; una prueba lo vigila.
 - Mantener eliminados los pies de página generales. Los créditos específicos
   de una imagen pueden permanecer junto a ella.
 - El buscador ofrece una edición por obra y confirma idioma, filtro editorial
@@ -97,7 +104,8 @@ cuando se haya solicitado commit.
   ediciones desde «Datos de la edición».
 - El servidor MCP local por stdio se ejecuta con
   `uv run -m antibiblioteca.mcp_server`. Comparte SQLite y las operaciones web
-  de búsqueda, alta y edición. Mantener el README al día con sus herramientas
+  de consulta, búsqueda, alta, edición, borrado y preferencias de autor; los
+  `HTTPException` se convierten en errores de herramienta con solo el mensaje. Mantener el README al día con sus herramientas
   y la configuración de clientes. Acceso remoto y voz siguen pendientes.
 
 ## Implementación y comprobaciones
@@ -120,6 +128,12 @@ uv run pytest
 npm test --prefix web
 npm run --prefix web build
 ```
+
+GitHub Actions ejecuta lo mismo en cada push y pull request. Las pruebas vigilan
+que los estilos de lomo coincidan entre frontend y backend y que toda clave de
+`t()` tenga traducción. Las peticiones del frontend pasan por `api()` de
+`web/src/api.ts`, que traduce los fallos de red. Al editar el ISBN de una ficha
+se rechaza (409) si ya pertenece a otro libro guardado, igual que al añadir.
 
 Para cambios visuales, usa la skill `orca-cli` y su guía vigente para comprobar
 la app en navegador, incluyendo móvil si cambia el diseño responsive. Prueba con

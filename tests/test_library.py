@@ -210,24 +210,6 @@ def test_pages_are_fetched_saved_and_can_be_corrected(client, monkeypatch):
     )
 
 
-@pytest.mark.parametrize(
-    "value, expected",
-    [(176, 176), (None, None), (0, None), (-1, None), ("176", None), (True, None)],
-)
-def test_edition_page_metadata_validation(monkeypatch, value, expected):
-    import asyncio
-    from antibiblioteca.pages import edition_pages
-
-    async def get(self, url, **kwargs):
-        assert url == "https://openlibrary.org/books/OL123M.json"
-        return httpx.Response(
-            200, json={"number_of_pages": value}, request=httpx.Request("GET", url)
-        )
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", get)
-    assert asyncio.run(edition_pages("OL123M")) == expected
-
-
 def test_spine_choice_survives_reload_and_can_return_to_automatic(client):
     created = client.post("/api/books", json={**BOOK, "number_of_pages": 200}).json()
     path = f"/api/books/{created['id']}"
@@ -493,6 +475,20 @@ def test_links_and_identifiers_are_validated_and_saved_together(client):
     assert client.get('/api/books').json()[0]['amazon_url'] is None
 
 
+def test_editing_isbn_rejects_an_edition_already_saved_in_another_book(client):
+    first = client.post('/api/books', json={**BOOK, 'isbn': '9780141182803'}).json()
+    second = client.post('/api/books', json={**BOOK, 'source_id': 'OL456M', 'ownership': 'wishlist'}).json()
+    duplicate = client.patch(f"/api/books/{second['id']}", json={'isbn': '0-14-118280-6', 'title': 'Otro título'})
+    assert duplicate.status_code == 409
+    assert duplicate.json()['detail'] == 'Esta edición ya está guardada en tu biblioteca o en deseos.'
+    # The whole change is rejected, not only the ISBN.
+    saved = {book['id']: book for book in client.get('/api/books').json()}
+    assert saved[second['id']]['isbn'] is None and saved[second['id']]['title'] == 'Un libro'
+    # Saving a book's own ISBN again is not a duplicate.
+    assert client.patch(f"/api/books/{first['id']}", json={'isbn': '9780141182803'}).status_code == 200
+    assert client.patch('/api/books/999', json={'isbn': '9780141182803'}).status_code == 404
+
+
 def test_google_metadata_preview_does_not_write_or_replace_manual_data(client, monkeypatch):
     async def edition(source_id):
         return {'isbn': '9780141182803', 'number_of_pages': 300}
@@ -716,3 +712,38 @@ def test_old_missing_portrait_cache_is_refreshed_for_new_sources(client, monkeyp
     assert client.get('/api/authors/portrait', params=params).json()['source_label'] == 'Wikipedia'
     assert client.get('/api/authors/portrait', params=params).json()['source_label'] == 'Wikipedia'
     assert len(calls) == 1
+
+
+def test_rebound_host_cannot_read_library(client):
+    client.post("/api/books", json=BOOK)
+    assert client.get("/api/books", headers={"Host": "attacker.example:8000"}).status_code == 400
+    assert client.get("/api/books", headers={"Host": "127.0.0.1:8000"}).status_code == 200
+    assert client.get("/api/books", headers={"Host": "localhost:5173"}).status_code == 200
+
+
+def test_database_uses_wal_and_connections_close(client):
+    with module.connect() as db:
+        assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+    with pytest.raises(Exception, match="closed"):
+        db.execute("SELECT 1")
+
+
+def test_removing_book_clears_its_portrait_cache(client):
+    book = client.post("/api/books", json=BOOK).json()
+    with module.connect() as db:
+        db.execute("INSERT INTO author_portraits VALUES (?,?,?,?)",
+                   (book["id"], module.normal_name(BOOK["author"]), "{}", 0))
+    assert client.delete(f"/api/books/{book['id']}").status_code == 204
+    with module.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM author_portraits").fetchone()[0] == 0
+
+
+def test_spine_styles_match_frontend_catalog():
+    import re
+    import typing
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parent.parent / "web/src/spines.ts").read_text()
+    catalog = source.split("export const spineStyles = {", 1)[1].split("\n};", 1)[0]
+    frontend = set(re.findall(r'^  "?([a-z][a-z-]*)"?: \{', catalog, re.M))
+    assert frontend == set(typing.get_args(module.SpineStyle))
